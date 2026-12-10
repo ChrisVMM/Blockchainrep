@@ -3,5 +3,7 @@
 @tailwind utilities;
 
 body{
-    background-color: rgb(217, 227, 217);
+    background-color: #f8fafc;
+    color: #1e293b;
+    font-family: Inter, ui-sans-serif, system-ui, sans-serif;
 }

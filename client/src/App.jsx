@@ -13,6 +13,8 @@ import Search from './pages/Search';
 import Wallet from './pages/Wallet';
 import Documents from './pages/Documents';
 import ContractPage from './pages/ContractPage';
+import Explorer from './pages/Explorer';
+import MyContracts from './pages/MyContracts';
 
 
 
@@ -29,6 +31,8 @@ export default function App() {
         <Route path='/documents' element={<Documents />} />
         <Route path='/contractpage' element={<ContractPage />} />
         <Route path='/search' element={<Search />} />
+        <Route path='/explorer' element={<Explorer />} />
+        <Route path='/mis-contratos' element={<MyContracts />} />
         <Route path='/listing/:listingId' element={<Listing />}
         
          />

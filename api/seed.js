@@ -5,6 +5,8 @@ import bcryptjs from 'bcryptjs';
 import dotenv from 'dotenv';
 import User from './models/user.model.js';
 import Listing from './models/listing.model.js';
+import Contract from './models/contract.model.js';
+import { Wallet, keccak256, toUtf8Bytes, getCreateAddress } from 'ethers';
 
 dotenv.config();
 
@@ -65,6 +67,54 @@ const LISTINGS = [
     furnished: true, parking: false, type: 'rent', offer: false,
     imageUrls: [img('1554995207-c18c203602cb')],
   },
+  {
+    name: 'Penthouse con terraza',
+    description: 'Penthouse de 220 m² con terraza panorámica, jacuzzi y dos estacionamientos.',
+    address: 'Av. El Golf 300, San Isidro',
+    regularPrice: 540000, discountPrice: 510000, bathrooms: 3, bedrooms: 3,
+    furnished: true, parking: true, type: 'sale', offer: true,
+    imageUrls: [img('1512917774080-9991f1c4c750'), img('1600607687939-ce8a6c25118c')],
+  },
+  {
+    name: 'Casa familiar con jardín',
+    description: 'Amplia casa con jardín trasero, zona de parrilla y cuarto de servicio.',
+    address: 'Calle Los Cedros 77, La Molina',
+    regularPrice: 2600, discountPrice: 2400, bathrooms: 3, bedrooms: 4,
+    furnished: false, parking: true, type: 'rent', offer: true,
+    imageUrls: [img('1570129477492-45c003edd2be'), img('1600566753190-17f0baa2a6c3')],
+  },
+  {
+    name: 'Departamento minimalista',
+    description: 'Departamento nuevo con acabados de lujo, gimnasio y coworking en el edificio.',
+    address: 'Av. Pardo 610, Miraflores',
+    regularPrice: 210000, discountPrice: 0, bathrooms: 2, bedrooms: 2,
+    furnished: false, parking: true, type: 'sale', offer: false,
+    imageUrls: [img('1560448204-e02f11c3d0e2'), img('1484154218962-a197022b5858')],
+  },
+  {
+    name: 'Cabaña en la montaña',
+    description: 'Cabaña de madera con vista a los Andes, ideal para descanso.',
+    address: 'Sector Los Pinos, Huaraz',
+    regularPrice: 95000, discountPrice: 89000, bathrooms: 1, bedrooms: 2,
+    furnished: true, parking: true, type: 'sale', offer: true,
+    imageUrls: [img('1449158743715-0a90ebb6d2d8')],
+  },
+  {
+    name: 'Dúplex con piscina común',
+    description: 'Dúplex en condominio con piscina, áreas verdes y seguridad 24h.',
+    address: 'Av. Primavera 1450, Surco',
+    regularPrice: 2100, discountPrice: 0, bathrooms: 2, bedrooms: 3,
+    furnished: true, parking: true, type: 'rent', offer: false,
+    imageUrls: [img('1600047509807-ba8f99d2cdde'), img('1600210492486-724fe5c67fb0')],
+  },
+  {
+    name: 'Casa colonial restaurada',
+    description: 'Casona colonial restaurada en el centro histórico, patio interior y balcones.',
+    address: 'Jr. Ica 245, Cercado de Lima',
+    regularPrice: 410000, discountPrice: 0, bathrooms: 4, bedrooms: 5,
+    furnished: false, parking: false, type: 'sale', offer: false,
+    imageUrls: [img('1572120360610-d971b9d7767c')],
+  },
 ];
 
 async function main() {
@@ -74,10 +124,42 @@ async function main() {
   if (!user) {
     user = await User.create({ ...DEMO_USER, password: bcryptjs.hashSync(DEMO_USER.password, 10) });
   }
-  await Listing.deleteMany({ userRef: user._id.toString() });
-  const docs = await Listing.insertMany(LISTINGS.map((l) => ({ ...l, userRef: user._id.toString() })));
-  console.log(`Usuario demo: ${DEMO_USER.email}`);
+  // Segundo usuario (otro vendedor) para que el catálogo tenga varios dueños.
+  let seller2 = await User.findOne({ email: 'vendedor@blockchainestate.test' });
+  if (!seller2) {
+    seller2 = await User.create({ username: 'inmobiliaria_sol', email: 'vendedor@blockchainestate.test',
+      password: bcryptjs.hashSync(DEMO_USER.password, 10),
+      avatar: 'https://api.dicebear.com/9.x/initials/svg?seed=Sol' });
+  }
+  const owners = [user, seller2].map((u) => u._id.toString());
+  await Listing.deleteMany({ userRef: { $in: owners } });
+  const docs = await Listing.insertMany(LISTINGS.map((l, i) => ({ ...l, userRef: owners[i % 2] })));
+
+  // Contratos simulados de ejemplo (modo "sim": no existen en la blockchain real).
+  await Contract.deleteMany({ userRef: { $in: owners }, mode: 'sim' });
+  const states = ['Creado', 'Con fondos', 'Completado', 'Completado', 'Cancelado', 'Con fondos', 'Creado', 'Completado'];
+  const contracts = docs.slice(0, states.length).map((l, i) => {
+    const seller = Wallet.createRandom().address;
+    const buyer = Wallet.createRandom().address;
+    const h = (x) => keccak256(toUtf8Bytes(`${l._id}:${x}`));
+    const txs = [{ method: 'constructor', hash: h('deploy'), block: 7340000 + i * 37 }];
+    if (states[i] !== 'Creado' && states[i] !== 'Cancelado') txs.push({ method: 'deposit()', hash: h('deposit'), block: 7340005 + i * 37 });
+    if (states[i] === 'Completado') txs.push({ method: 'approve()', hash: h('a1'), block: 7340009 + i * 37 }, { method: 'approve()', hash: h('a2'), block: 7340012 + i * 37 });
+    if (states[i] === 'Cancelado') txs.push({ method: 'cancel()', hash: h('cancel'), block: 7340007 + i * 37 });
+    return {
+      userRef: l.userRef, mode: 'sim', network: 'simulada', address: getCreateAddress({ from: seller, nonce: 0 }),
+      txHash: txs[0].hash, blockNumber: txs[0].block, seller, buyer,
+      price: String(Math.max(0.01, Math.round(l.regularPrice / 1000) / 100)),
+      listingId: l._id.toString(), title: l.name, propertyAddress: l.address, status: states[i],
+      notes: i % 3 === 0 ? 'Contrato de ejemplo creado por el script de datos de prueba.' : undefined,
+      transactions: txs.map((t) => ({ ...t, at: new Date(Date.now() - (states.length - i) * 86400000) })),
+      createdAt: new Date(Date.now() - (states.length - i) * 86400000),
+    };
+  });
+  await Contract.insertMany(contracts);
+  console.log(`Usuarios demo: ${DEMO_USER.email}, vendedor@blockchainestate.test`);
   console.log(`Propiedades creadas: ${docs.length}`);
+  console.log(`Contratos simulados creados: ${contracts.length}`);
   await mongoose.disconnect();
 }
 

@@ -21,7 +21,8 @@
     "router-dom": "^2.2.11",
     "swiper": "^11.1.0",
     "thirdweb": "^5.9.0",
-    "web3": "^4.8.0"
+    "web3": "^4.8.0",
+    "firebase": "^10.10.0"
   },
   "devDependencies": {
     "@types/react": "^18.2.66",

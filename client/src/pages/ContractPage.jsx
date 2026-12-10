@@ -1,13 +1,46 @@
-import { useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useLocation, Link } from 'react-router-dom';
+import { useSelector } from 'react-redux';
 import {
   FaFlask, FaGlobeAmericas, FaFileContract, FaExternalLinkAlt, FaCopy, FaCheck,
   FaWallet, FaHandshake, FaBan, FaCoins,
 } from 'react-icons/fa';
 import {
   connectWallet, deployReal, attach, readContract, sendReal, explorers, STATES,
-  createSimChain, simDeploy, simCall, short,
+  createSimChain, simDeploy, simCall, short, api,
 } from '../utils/chain';
+import { useT } from '../i18n.jsx';
+
+// Guarda/actualiza el registro del contrato en la cuenta del usuario (si inició sesión).
+function useRecord() {
+  const { currentUser } = useSelector((s) => s.user);
+  const [id, setId] = useState(null);
+  const [saved, setSaved] = useState(false);
+  const create = async (data) => {
+    if (!currentUser) return;
+    try { const r = await api.save(data); setId(r._id); setSaved(true); } catch { setSaved(false); }
+  };
+  const update = async (data) => { if (id) { try { await api.update(id, data); } catch { /* sin conexión */ } } };
+  // Vincula un contrato cargado por dirección con su registro en tu cuenta (si existe).
+  const link = async (address, status) => {
+    if (!currentUser) return;
+    try {
+      const r = (await api.mine()).find((c) => c.address.toLowerCase() === address.toLowerCase());
+      if (r) {
+        setId(r._id); setSaved(true);
+        if (status && r.status !== status) await api.update(r._id, { status });
+      }
+    } catch { /* sin registro */ }
+  };
+  return { loggedIn: !!currentUser, saved, create, update, link, reset: () => { setId(null); setSaved(false); } };
+}
+
+function SaveNotice({ rec }) {
+  const { t } = useT();
+  if (rec.saved) return <p className='mt-3 rounded-lg bg-emerald-50 p-2 text-xs text-emerald-700'>✓ {t('common.saved')} · <Link className='underline' to='/mis-contratos'>{t('nav.mine')}</Link></p>;
+  if (!rec.loggedIn) return <p className='mt-3 rounded-lg bg-slate-50 p-2 text-xs text-slate-600'>{t('common.loginToSave')} <Link className='text-indigo-600 underline' to='/sign-in'>{t('nav.signin')}</Link></p>;
+  return null;
+}
 
 const card = 'bg-white/80 backdrop-blur rounded-2xl shadow-lg ring-1 ring-slate-200 p-6';
 const input = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500';
@@ -108,9 +141,21 @@ function SimulationMode({ initial }) {
   const [, force] = useState(0);
   const refresh = () => force((x) => x + 1);
 
+  const rec = useRecord();
   const run = (fn) => { setError(''); try { fn(); } catch (e) { setError(e.message); } refresh(); };
+  const deploySim = () => run(() => {
+    const tx = simDeploy(chain, form);
+    setAddress(tx.address);
+    rec.create({ mode: 'sim', network: 'simulada', address: tx.address, txHash: tx.hash, blockNumber: tx.block,
+      seller: chain.seller, buyer: chain.buyer, price: String(form.price), listingId: form.listingId,
+      title: form.title, propertyAddress: form.addr, status: STATES[0] });
+  });
+  const callSim = (method, as) => run(() => {
+    const tx = simCall(chain, address, method, as);
+    rec.update({ status: STATES[chain.contracts[address].state], transaction: { method: tx.method, hash: tx.hash, block: tx.block } });
+  });
   const c = address && chain.contracts[address];
-  const reset = () => { setChain(createSimChain()); setAddress(null); setError(''); };
+  const reset = () => { setChain(createSimChain()); setAddress(null); setError(''); rec.reset(); };
 
   return (
     <div className='grid gap-6 lg:grid-cols-5'>
@@ -120,9 +165,10 @@ function SimulationMode({ initial }) {
           <p className='mb-4 text-sm text-slate-500'>Se ejecuta la misma lógica que <code>PropertySale.sol</code> en una cadena local dentro del navegador. No se gasta dinero real.</p>
           <ContractForm form={form} setForm={setForm} />
           <button className={`${btn} mt-4 w-full bg-indigo-600 text-white hover:bg-indigo-700`} disabled={!!address}
-            onClick={() => run(() => setAddress(simDeploy(chain, form).address))}>
+            onClick={deploySim}>
             <FaFileContract /> Desplegar contrato
           </button>
+          {address && <SaveNotice rec={rec} />}
         </div>
 
         {c && (
@@ -131,10 +177,10 @@ function SimulationMode({ initial }) {
             <Hash label='Dirección del contrato' value={address} />
             <div className='my-4'><ContractStatus info={c} /></div>
             <div className='grid gap-2 sm:grid-cols-2'>
-              <button className={`${btn} bg-amber-500 text-white hover:bg-amber-600`} onClick={() => run(() => simCall(chain, address, 'deposit', 'buyer'))}><FaCoins /> Comprador deposita</button>
-              <button className={`${btn} bg-emerald-600 text-white hover:bg-emerald-700`} onClick={() => run(() => simCall(chain, address, 'approve', 'buyer'))}><FaHandshake /> Comprador aprueba</button>
-              <button className={`${btn} bg-emerald-600 text-white hover:bg-emerald-700`} onClick={() => run(() => simCall(chain, address, 'approve', 'seller'))}><FaHandshake /> Vendedor aprueba</button>
-              <button className={`${btn} bg-rose-600 text-white hover:bg-rose-700`} onClick={() => run(() => simCall(chain, address, 'cancel', 'seller'))}><FaBan /> Cancelar</button>
+              <button className={`${btn} bg-amber-500 text-white hover:bg-amber-600`} onClick={() => callSim('deposit', 'buyer')}><FaCoins /> Comprador deposita</button>
+              <button className={`${btn} bg-emerald-600 text-white hover:bg-emerald-700`} onClick={() => callSim('approve', 'buyer')}><FaHandshake /> Comprador aprueba</button>
+              <button className={`${btn} bg-emerald-600 text-white hover:bg-emerald-700`} onClick={() => callSim('approve', 'seller')}><FaHandshake /> Vendedor aprueba</button>
+              <button className={`${btn} bg-rose-600 text-white hover:bg-rose-700`} onClick={() => callSim('cancel', 'seller')}><FaBan /> Cancelar</button>
             </div>
           </div>
         )}
@@ -188,6 +234,15 @@ function RealMode({ initial }) {
   const [info, setInfo] = useState(null);
   const [txs, setTxs] = useState([]);
   const [loadAddr, setLoadAddr] = useState('');
+  const rec = useRecord();
+
+  // Si el usuario cambia de cuenta en MetaMask, reconectamos con la nueva.
+  useEffect(() => {
+    if (!window.ethereum?.on || !wallet) return undefined;
+    const onChange = () => connectWallet().then(setWallet).catch(() => setWallet(null));
+    window.ethereum.on('accountsChanged', onChange);
+    return () => window.ethereum.removeListener?.('accountsChanged', onChange);
+  }, [!!wallet]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const links = (kind, v) => Object.values(explorers).map((e) => ({ name: e.name, href: e[kind](v) }));
   const wrap = async (label, fn) => {
@@ -207,6 +262,9 @@ function RealMode({ initial }) {
     setTxs((t) => t.map((x) => (x.hash === r.hash ? { ...x, ...r, pending: false } : x)));
     setContract({ address: r.address, deployHash: r.hash });
     await reload(r.address);
+    rec.create({ mode: 'real', address: r.address, txHash: r.hash, blockNumber: r.block, seller: wallet.address,
+      buyer: form.buyer, price: String(form.price), listingId: form.listingId, title: form.title,
+      propertyAddress: form.addr, status: STATES[0] });
   });
 
   const call = (method) => wrap('Esperando firma…', async () => {
@@ -215,12 +273,17 @@ function RealMode({ initial }) {
       setTxs((t) => [{ method: `${method}()`, hash, pending: true }, ...t]);
     });
     setTxs((t) => t.map((x) => (x.hash === r.hash ? { ...x, ...r, pending: false } : x)));
-    await reload(contract.address);
+    const fresh = await readContract(attach(contract.address, wallet.signer));
+    setInfo(fresh);
+    rec.update({ status: STATES[fresh.state], transaction: { method: `${method}()`, hash: r.hash, block: r.block } });
   });
 
   const load = () => wrap('Cargando…', async () => {
-    await reload(loadAddr.trim());
+    const fresh = await readContract(attach(loadAddr.trim(), wallet.signer));
+    setInfo(fresh);
     setContract({ address: loadAddr.trim() });
+    rec.reset();
+    await rec.link(loadAddr.trim(), STATES[fresh.state]);
   });
 
   if (!wallet) {
@@ -268,6 +331,7 @@ function RealMode({ initial }) {
           <div className={card}>
             <h3 className='mb-4 text-lg font-bold'>Tu contrato</h3>
             <Hash label='Dirección del contrato' value={contract.address} links={links('address', contract.address)} />
+            <SaveNotice rec={rec} />
             {contract.deployHash && <div className='mt-3'><Hash label='Hash de despliegue' value={contract.deployHash} links={links('tx', contract.deployHash)} /></div>}
             <div className='my-4'><ContractStatus info={info} /></div>
             <div className='grid gap-2 sm:grid-cols-3'>

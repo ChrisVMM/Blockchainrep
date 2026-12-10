@@ -1,5 +1,7 @@
 import User from '../models/user.model.js';
 import bcryptjs from 'bcryptjs';
+import crypto from 'crypto';
+import { verifyMessage, isAddress } from 'ethers';
 import { errorHandler } from '../utils/error.js';
 import jwt from 'jsonwebtoken';
 
@@ -76,4 +78,49 @@ export const signOut = async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+};
+// ---------- Inicio de sesión con MetaMask (firma de un mensaje con nonce) ----------
+export const walletMessage = (nonce) =>
+  `BlockchainEstate: firma este mensaje para iniciar sesión.\nNonce: ${nonce}`;
+
+const pendingNonces = new Map(); // address -> nonce (para direcciones aún sin cuenta)
+
+export const walletNonce = async (req, res, next) => {
+  try {
+    const address = req.params.address.toLowerCase();
+    if (!isAddress(address)) return next(errorHandler(400, 'Dirección inválida'));
+    const nonce = crypto.randomBytes(16).toString('hex');
+    const user = await User.findOne({ walletAddress: address });
+    if (user) { user.nonce = nonce; await user.save(); } else pendingNonces.set(address, nonce);
+    res.json({ message: walletMessage(nonce) });
+  } catch (error) { next(error); }
+};
+
+export const walletLogin = async (req, res, next) => {
+  try {
+    const address = (req.body.address || '').toLowerCase();
+    const { signature } = req.body;
+    if (!isAddress(address) || !signature) return next(errorHandler(400, 'Faltan datos'));
+    let user = await User.findOne({ walletAddress: address });
+    const nonce = user?.nonce || pendingNonces.get(address);
+    if (!nonce) return next(errorHandler(400, 'Pide un nonce primero'));
+    let recovered;
+    try { recovered = verifyMessage(walletMessage(nonce), signature).toLowerCase(); } catch { recovered = null; }
+    if (recovered !== address) return next(errorHandler(401, 'Firma inválida'));
+    if (!user) {
+      user = await User.create({
+        username: `wallet_${address.slice(2, 8)}${crypto.randomBytes(2).toString('hex')}`,
+        email: `${address}@wallet.blockchainestate`,
+        password: bcryptjs.hashSync(crypto.randomBytes(16).toString('hex'), 10),
+        walletAddress: address,
+        avatar: `https://api.dicebear.com/9.x/identicon/svg?seed=${address}`,
+      });
+    }
+    user.nonce = crypto.randomBytes(16).toString('hex'); // un solo uso
+    await user.save();
+    pendingNonces.delete(address);
+    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET);
+    const { password: pass, nonce: _n, ...rest } = user._doc;
+    res.cookie('access_token', token, { httpOnly: true }).status(200).json(rest);
+  } catch (error) { next(error); }
 };

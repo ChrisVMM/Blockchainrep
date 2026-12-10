@@ -1,3 +1,5 @@
+import { FcGoogle } from 'react-icons/fc';
+import { useT } from '../i18n.jsx';
 import { GoogleAuthProvider, getAuth, signInWithPopup } from 'firebase/auth';
 import { app } from '../firebase';
 import { useDispatch } from 'react-redux';
@@ -7,6 +9,7 @@ import { useNavigate } from 'react-router-dom';
 export default function OAuth() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const { t } = useT();
   const handleGoogleClick = async () => {
     try {
       const provider = new GoogleAuthProvider();
@@ -36,9 +39,9 @@ export default function OAuth() {
     <button
       onClick={handleGoogleClick}
       type='button'
-      className='bg-red-700 text-white p-3 rounded-lg uppercase hover:opacity-95'
+      className='flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white p-3 font-semibold text-slate-700 hover:bg-slate-50'
     >
-      Continue with google
+      <FcGoogle className='text-xl' /> {t('signin.google')}
     </button>
   );
 }

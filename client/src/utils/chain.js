@@ -9,6 +9,8 @@ import {
   parseEther,
   formatEther,
   isAddress,
+  JsonRpcProvider,
+  Interface,
 } from 'ethers';
 import { PROPERTY_SALE_ABI, PROPERTY_SALE_BYTECODE } from './PropertySale';
 
@@ -17,7 +19,7 @@ export const AMOY = {
   chainId: '0x13882', // 80002
   chainName: 'Polygon Amoy Testnet',
   nativeCurrency: { name: 'POL', symbol: 'POL', decimals: 18 },
-  rpcUrls: ['https://rpc-amoy.polygon.technology'],
+  rpcUrls: ['https://polygon-amoy-bor-rpc.publicnode.com', 'https://rpc-amoy.polygon.technology'],
   blockExplorerUrls: ['https://amoy.polygonscan.com'],
 };
 
@@ -189,3 +191,63 @@ export function simCall(chain, address, method, as) {
 }
 
 export const short = (s, n = 6) => (s ? `${s.slice(0, n + 2)}…${s.slice(-4)}` : '');
+
+// ---------- Lectura pública de la blockchain (sin billetera) ----------
+let readProvider;
+// Lee a través del backend (/api/rpc), que reparte entre varios RPC públicos.
+const rpc = () => (readProvider ??= new JsonRpcProvider(`${window.location.origin}/api/rpc`, 80002, { staticNetwork: true, batchMaxCount: 1 }));
+const iface = new Interface(PROPERTY_SALE_ABI);
+
+/** Lee un hash de transacción o una dirección en Polygon Amoy. */
+export async function readOnChain(query) {
+  const p = rpc();
+  const q = query.trim();
+  if (/^0x[0-9a-fA-F]{64}$/.test(q)) {
+    const [tx, receipt] = await Promise.all([p.getTransaction(q), p.getTransactionReceipt(q)]);
+    if (!tx) return null;
+    const block = receipt ? await p.getBlock(receipt.blockNumber) : null;
+    let method = tx.to ? 'call' : 'constructor';
+    try { if (tx.to) method = iface.parseTransaction({ data: tx.data, value: tx.value })?.name ?? method; } catch { /* otro contrato */ }
+    const events = (receipt?.logs ?? []).map((l) => { try { return iface.parseLog(l)?.name; } catch { return null; } }).filter(Boolean);
+    return {
+      kind: 'tx', hash: q, from: tx.from, to: tx.to, contractAddress: receipt?.contractAddress ?? null,
+      value: formatEther(tx.value), block: receipt?.blockNumber ?? null,
+      status: receipt ? (receipt.status === 1 ? 'Éxito' : 'Fallida') : 'Pendiente',
+      gasUsed: receipt?.gasUsed?.toString(), method, events,
+      timestamp: block ? new Date(block.timestamp * 1000).toISOString() : null,
+    };
+  }
+  if (/^0x[0-9a-fA-F]{40}$/.test(q)) {
+    const [code, balance] = await Promise.all([p.getCode(q), p.getBalance(q)]);
+    const out = { kind: code === '0x' ? 'wallet' : 'contract', address: q, balance: formatEther(balance) };
+    if (out.kind === 'contract') {
+      try { out.propertySale = await readContract(new Contract(q, PROPERTY_SALE_ABI, p)); } catch { out.propertySale = null; }
+    }
+    return out;
+  }
+  return null;
+}
+
+// ---------- Inicio de sesión con MetaMask ----------
+export async function walletSignIn() {
+  if (!window.ethereum) throw new Error('NO_METAMASK');
+  const [address] = await window.ethereum.request({ method: 'eth_requestAccounts' });
+  const { message } = await (await fetch(`/api/auth/wallet/nonce/${address}`)).json();
+  const signature = await window.ethereum.request({ method: 'personal_sign', params: [message, address] });
+  const res = await fetch('/api/auth/wallet', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ address, signature }),
+  });
+  const data = await res.json();
+  if (data.success === false) throw new Error(data.message);
+  return data;
+}
+
+// ---------- Registro de contratos en la plataforma ----------
+const json = async (r) => { const d = await r.json(); if (d?.success === false) throw new Error(d.message); return d; };
+export const api = {
+  save: (c) => fetch('/api/contract', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) }).then(json),
+  update: (id, c) => fetch(`/api/contract/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) }).then(json),
+  remove: (id) => fetch(`/api/contract/${id}`, { method: 'DELETE' }).then(json),
+  mine: () => fetch('/api/contract/mine').then(json),
+  search: (q) => fetch(`/api/contract/search?q=${encodeURIComponent(q)}`).then(json),
+};

@@ -1,250 +1,345 @@
-import React from 'react';
+import { useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import {
+  FaFlask, FaGlobeAmericas, FaFileContract, FaExternalLinkAlt, FaCopy, FaCheck,
+  FaWallet, FaHandshake, FaBan, FaCoins,
+} from 'react-icons/fa';
+import {
+  connectWallet, deployReal, attach, readContract, sendReal, explorers, STATES,
+  createSimChain, simDeploy, simCall, short,
+} from '../utils/chain';
 
-export default function ContractPage() {
+const card = 'bg-white/80 backdrop-blur rounded-2xl shadow-lg ring-1 ring-slate-200 p-6';
+const input = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500';
+const btn = 'inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed';
+const stateColor = ['bg-slate-100 text-slate-700', 'bg-amber-100 text-amber-800', 'bg-emerald-100 text-emerald-800', 'bg-rose-100 text-rose-800'];
+
+function Copy({ text }) {
+  const [ok, setOk] = useState(false);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', justifyContent: 'space-between' }}>
-      <div style={{ flex: '1', backgroundColor: '#EAF6FF', padding: '20px' }}>
-        <h1 style={{ fontSize: '28px', color: '#0056b3' }}>¡Ten en cuenta tus contratos inteligentes!</h1>
-        <p>
-          "Al crear contratos inteligentes, es fundamental comprender completamente el alcance y las implicaciones de cada término y condición. Asegúrate de tener una comprensión clara de los requisitos del negocio y las necesidades de los usuarios antes de implementar cualquier contrato inteligente. Además, realiza pruebas exhaustivas en un entorno de desarrollo seguro para identificar y solucionar cualquier vulnerabilidad o fallo potencial antes de implementar el contrato en producción. La seguridad y la confiabilidad son fundamentales cuando se trata de contratos inteligentes, ya que pueden tener un impacto significativo en las transacciones financieras y la reputación de tu proyecto."
-        </p>
-      </div>
-      <div style={{ flex: '1', backgroundColor: '#D6F5D6', padding: '20px' }}>
-        <h1 style={{ fontSize: '28px', color: '#008000' }}>Creando Contratos</h1>
-        <p>
-          Para crear nuevos contratos, dirígete a la sección de inicio y luego a "Mi Perfil". Allí encontrarás la
-          opción para "My wallet"  , dentro de esta mostrara diferentes opciones para crear el contrato inteligente . 
-        </p>
-      </div>
-      <div style={{ flex: '1', backgroundColor: '#E8DAF8', padding: '20px' }}>
-        <h1 style={{ fontSize: '28px', color: '#800080' }}>Verificación de Saldo</h1>
-        <p>
-          Antes de desplegar un contrato inteligente, realiza una exhaustiva auditoría de seguridad para identificar y corregir posibles vulnerabilidades. Las auditorías son críticas para garantizar la integridad y seguridad de tu contrato, protegiendo así los fondos y activos involucrados. Recuerda siempre verificar que tienes el saldo suficiente en tu cuenta antes de realizar transacciones, y asegúrate de que el activo que deseas comprar esté disponible para evitar contratiempos y maximizar la eficiencia de tus operaciones financieras.
-        </p>
-      </div>
-      <div style={{ flex: '1', backgroundColor: '#C3C1E0', padding: '20px' }}>
-        <h1 style={{ fontSize: '28px', color: '#4b0082' }}>Detalles del Contrato</h1>
-        <p>
-          Este es un ejemplo de código que te ponemos para que te puedas guiar y hacer tu propio contrato inteligente. Ten en cuenta que siempre debes estar con el comprador y vendedor. Nuestro modelo se basa en mostrar confiabilidad y seguridad a las partes interesadas, por ende, a la hora de crear el contrato define con el comprador y vendedor cuáles serán las variables más importantes para ellos, funciones, entre otras.
-        </p>
-        <pre>
-          <code>
-            {`// SPDX-License-Identifier: UNLICENSED
-// Aquí vamos a crear nuestro contrato
-pragma solidity ^0.8.9;
-
-contract RealEstate {
-    
-    // Variables
-
-    struct Property {
-        uint256 productId;
-        address owner;
-        uint256 price;
-        string propertyTitle;
-        string category;
-        string images;
-        string propertyAddress;
-        string description;
-        address[] reviewers;
-        string[] reviews;
-    }
-
-    // Mapeo
-    
-    mapping(uint256 => Property) private properties;
-    uint256 public propertyIndex;
-
-    // Sección de Reviews
-    
-    struct Review {
-        address reviewer;
-        uint256 productId;
-        uint256 rating;
-        string comment;
-        uint256 likes;
-    }
-
-    struct Product {
-        uint256 productId;
-        uint256 totalRating;
-        uint256 numReviews;
-    }
-
-    mapping(uint256 => Review[]) private reviews;
-    mapping(address => uint256[]) private userReviews;
-    mapping(uint256 => Product) private products;
-
-    uint256 public reviewsCounter;
-
-    event ReviewAdded(uint256 indexed productId, address indexed reviewer, uint256 rating, string comment);
-    event ReviewLiked(uint256 indexed productId, uint256 indexed reviewIndex, address indexed liker, uint256 likes);
-    // Eventos 
-
-    event PropertyListed(uint256 indexed id, address indexed owner, uint256 price);
-    event PropertySold(uint256 indexed id, address indexed oldOwner, address indexed newOwner, uint256 price);
-    event PropertyResold(uint256 indexed id, address indexed oldOwner, address indexed newOwner, uint256 price);
-
-    // Funciones del contrato
-
-    function listProperty(address owner, uint256 price, string memory _propertyTitle, string memory _category, string memory _images, string memory _propertyAddress, string memory _description) external returns (uint256) {
-        require(price > 0, "Price must be greater than 0.");
-        uint256 productId = propertyIndex++;
-        Property storage property = properties[productId];
-
-        property.productId = productId;
-        property.owner = owner;
-        property.price = price;
-        property.propertyTitle = _propertyTitle;
-        property.category = _category;
-        property.images = _images;
-        property.propertyAddress = _propertyAddress;
-        property.description = _description;
-
-        emit PropertyListed(productId, owner, price);
-        
-        return productId;
-    }
-
-    function updateProperty(address owner, uint256 productId, string memory _propertyTitle, string memory _category, string memory _images, string memory _propertyAddress, string memory _description) external returns (uint256) {
-        Property storage property = properties[productId];
-
-        require(property.owner == owner, "You are not the owner");
-
-        property.propertyTitle = _propertyTitle;
-        property.category = _category;
-        property.images = _images;
-        property.propertyAddress = _propertyAddress;
-        property.description = _description;
-
-        return productId;
-    }
-
-    function updatePrice(address owner, uint256 productId, uint256 price) external returns (string memory) {
-        Property storage property = properties[productId];
-        require(property.owner == owner, "You're not the owner");
-        property.price = price;
-
-        return "Your property price is updated";
-    }
-
-    function buyProperty(uint256 id, address buyer) external payable {
-        uint256 amount = msg.value;
-
-        require(amount >= properties[id].price, "Insufficient funds");
-
-        Property storage property = properties[id];
-
-        (bool sent,) = payable(property.owner).call{value: amount}("");
-        require(sent, "Failed to send Ether");
-
-        property.owner = buyer;
-        emit PropertySold(id, property.owner, buyer, amount);
-    }
-
-    function getProperty(uint256 id) external view returns (uint256, address, uint256, string memory, string memory, string memory, string memory, string memory) {
-       Property memory property = properties[id];
-       return (property.productId, property.owner, property.price, property.propertyTitle, property.category, property.images, property.propertyAddress, property.description);
-    }
-
-    function getAllProperties() public view returns (Property[] memory) {
-        Property[] memory items = new Property[](propertyIndex);
-        for (uint256 i = 0; i < propertyIndex; i++) {
-            uint256 currentId = i + 1;
-            Property storage currentItem = properties[currentId];
-            items[i] = currentItem;
-        }
-        return items;
-    }
-
-    function getUserProperties(address user) external view returns (Property[] memory) {
-        uint256 itemCount = 0;
-
-        for (uint256 i = 0; i < propertyIndex; i++) {
-            if (properties[i + 1].owner == user) {
-                itemCount++;
-            }
-        }
-
-        Property[] memory items = new Property[](itemCount);
-        uint256 currentIndex = 0;
-        for (uint256 i = 0; i < propertyIndex; i++) {
-            if (properties[i + 1].owner == user) {
-                uint256 currentId = i + 1;
-                Property storage currentItem = properties[currentId];
-                items[currentIndex] = currentItem;
-                currentIndex++;
-            }
-        }
-        return items;
-    }
-
-    function addReview(uint256 productId, uint256 rating, string calldata comment, address user) external {
-        require(rating >= 1 && rating <= 5, "Rating must be between 1 and 5");
-
-        Property storage property = properties[productId];
-
-        property.reviewers.push(user);
-        property.reviews.push(comment);
-
-        reviews[productId].push(Review(user, productId, rating, comment, 0));
-        userReviews[user].push(productId);
-        products[productId].totalRating += rating;
-        products[productId].numReviews++;
-
-        emit ReviewAdded(productId, user, rating, comment);
-        reviewsCounter++;
-    }
-
-    function getProductReviews(uint256 productId) external view returns (Review[] memory) {
-        return reviews[productId];
-    }
-
-    function getUserReviews(address user) external view returns (Review[] memory) {
-        uint256 totalReviews = userReviews[user].length;
-
-        Review[] memory userProductReviews = new Review[](totalReviews);
-
-        for (uint256 i = 0; i < totalReviews; i++) {
-            uint256 productId = userReviews[user][i];
-            Review[] memory productReviews = reviews[productId];
-
-            for (uint256 j = 0; j < productReviews.length; j++) {
-                if (productReviews[j].reviewer == user) {
-                    userProductReviews[i] = productReviews[j];
-                }
-            }
-        }
-        return userProductReviews;
-    }
-
-    function likeReview(uint256 productId, uint256 reviewIndex, address user) external {   
-        Review storage review = reviews[productId][reviewIndex];
-        review.likes++;
-        emit ReviewLiked(productId, reviewIndex, user, review.likes);
-    }
-
-    function getHighestRatedProduct() external view returns (uint256) {
-        uint256 highestRating = 0;
-        uint256 highestRatedProductId = 0;
-
-        for (uint256 i = 0; i < reviewsCounter; i++) {
-            uint256 productId = i + 1;
-            if (products[productId].numReviews > 0) {
-                uint256 avgRating = products[productId].totalRating / products[productId].numReviews;
-                if (avgRating > highestRating) {
-                    highestRating = avgRating;
-                    highestRatedProductId = productId;
-                }
-            }
-        }
-        return highestRatedProductId;
-    }
+    <button
+      type='button'
+      title='Copiar'
+      className='text-slate-400 hover:text-indigo-600'
+      onClick={() => { navigator.clipboard.writeText(text); setOk(true); setTimeout(() => setOk(false), 1500); }}
+    >
+      {ok ? <FaCheck className='text-emerald-500' /> : <FaCopy />}
+    </button>
+  );
 }
-`}
-          </code>
-        </pre>
+
+function Hash({ label, value, links }) {
+  return (
+    <div className='flex flex-col gap-1'>
+      <span className='text-xs uppercase tracking-wide text-slate-500'>{label}</span>
+      <div className='flex items-center gap-2 font-mono text-sm break-all'>
+        <span>{value}</span>
+        <Copy text={value} />
+      </div>
+      {links && (
+        <div className='flex flex-wrap gap-3 text-xs'>
+          {links.map((l) => (
+            <a key={l.href} href={l.href} target='_blank' rel='noreferrer' className='inline-flex items-center gap-1 text-indigo-600 hover:underline'>
+              Ver en {l.name} <FaExternalLinkAlt />
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Stepper({ state }) {
+  const steps = ['Desplegado', 'Depósito', 'Aprobaciones', 'Pagado'];
+  const reached = state === 3 ? -1 : state === 2 ? 4 : state + 1;
+  return (
+    <ol className='flex items-center gap-2 text-xs'>
+      {steps.map((s, i) => (
+        <li key={s} className='flex items-center gap-2'>
+          <span className={`flex h-6 w-6 items-center justify-center rounded-full font-bold ${i < reached ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-500'}`}>{i + 1}</span>
+          <span className={i < reached ? 'text-slate-800' : 'text-slate-400'}>{s}</span>
+          {i < steps.length - 1 && <span className='h-px w-6 bg-slate-300' />}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function ContractStatus({ info }) {
+  return (
+    <div className='grid gap-3 sm:grid-cols-2 text-sm'>
+      <div><span className='text-slate-500'>Inmueble:</span> {info.title || '—'}</div>
+      <div><span className='text-slate-500'>Precio:</span> <b>{info.price} POL</b></div>
+      <div><span className='text-slate-500'>Vendedor:</span> <span className='font-mono'>{short(info.seller)}</span></div>
+      <div><span className='text-slate-500'>Comprador:</span> <span className='font-mono'>{short(info.buyer)}</span></div>
+      <div><span className='text-slate-500'>Aprobó comprador:</span> {info.buyerApproved ? '✅' : '—'}</div>
+      <div><span className='text-slate-500'>Aprobó vendedor:</span> {info.sellerApproved ? '✅' : '—'}</div>
+      <div className='sm:col-span-2 flex items-center gap-3'>
+        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${stateColor[info.state]}`}>{STATES[info.state]}</span>
+        <Stepper state={info.state} />
       </div>
     </div>
+  );
+}
+
+function ContractForm({ form, setForm, showBuyer }) {
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  return (
+    <div className='grid gap-3 sm:grid-cols-2'>
+      <label className='sm:col-span-2 text-sm'>Título del inmueble<input className={input} value={form.title} onChange={set('title')} /></label>
+      <label className='sm:col-span-2 text-sm'>Dirección<input className={input} value={form.addr} onChange={set('addr')} /></label>
+      <label className='text-sm'>Precio (POL)<input type='number' min='0' step='0.0001' className={input} value={form.price} onChange={set('price')} /></label>
+      <label className='text-sm'>ID del anuncio<input className={input} value={form.listingId} onChange={set('listingId')} /></label>
+      {showBuyer && (
+        <label className='sm:col-span-2 text-sm'>Billetera del comprador (0x…)
+          <input className={`${input} font-mono`} placeholder='0x…' value={form.buyer} onChange={set('buyer')} />
+        </label>
+      )}
+    </div>
+  );
+}
+
+// ---------------- Simulación ----------------
+function SimulationMode({ initial }) {
+  const [chain, setChain] = useState(createSimChain);
+  const [form, setForm] = useState(initial);
+  const [address, setAddress] = useState(null);
+  const [error, setError] = useState('');
+  const [, force] = useState(0);
+  const refresh = () => force((x) => x + 1);
+
+  const run = (fn) => { setError(''); try { fn(); } catch (e) { setError(e.message); } refresh(); };
+  const c = address && chain.contracts[address];
+  const reset = () => { setChain(createSimChain()); setAddress(null); setError(''); };
+
+  return (
+    <div className='grid gap-6 lg:grid-cols-5'>
+      <div className='lg:col-span-3 flex flex-col gap-6'>
+        <div className={card}>
+          <h3 className='mb-1 text-lg font-bold'>1. Crear contrato (simulado)</h3>
+          <p className='mb-4 text-sm text-slate-500'>Se ejecuta la misma lógica que <code>PropertySale.sol</code> en una cadena local dentro del navegador. No se gasta dinero real.</p>
+          <ContractForm form={form} setForm={setForm} />
+          <button className={`${btn} mt-4 w-full bg-indigo-600 text-white hover:bg-indigo-700`} disabled={!!address}
+            onClick={() => run(() => setAddress(simDeploy(chain, form).address))}>
+            <FaFileContract /> Desplegar contrato
+          </button>
+        </div>
+
+        {c && (
+          <div className={card}>
+            <h3 className='mb-4 text-lg font-bold'>2. Interactuar</h3>
+            <Hash label='Dirección del contrato' value={address} />
+            <div className='my-4'><ContractStatus info={c} /></div>
+            <div className='grid gap-2 sm:grid-cols-2'>
+              <button className={`${btn} bg-amber-500 text-white hover:bg-amber-600`} onClick={() => run(() => simCall(chain, address, 'deposit', 'buyer'))}><FaCoins /> Comprador deposita</button>
+              <button className={`${btn} bg-emerald-600 text-white hover:bg-emerald-700`} onClick={() => run(() => simCall(chain, address, 'approve', 'buyer'))}><FaHandshake /> Comprador aprueba</button>
+              <button className={`${btn} bg-emerald-600 text-white hover:bg-emerald-700`} onClick={() => run(() => simCall(chain, address, 'approve', 'seller'))}><FaHandshake /> Vendedor aprueba</button>
+              <button className={`${btn} bg-rose-600 text-white hover:bg-rose-700`} onClick={() => run(() => simCall(chain, address, 'cancel', 'seller'))}><FaBan /> Cancelar</button>
+            </div>
+          </div>
+        )}
+        {error && <p className='rounded-lg bg-rose-50 p-3 text-sm text-rose-700'>{error}</p>}
+      </div>
+
+      <div className='lg:col-span-2 flex flex-col gap-6'>
+        <div className={card}>
+          <div className='mb-3 flex items-center justify-between'>
+            <h3 className='font-bold'>Cuentas de prueba</h3>
+            <button className='text-xs text-indigo-600 hover:underline' onClick={reset}>Reiniciar</button>
+          </div>
+          {Object.entries(chain.accounts).map(([a, acc]) => (
+            <div key={a} className='mb-2 flex items-center justify-between text-sm'>
+              <span><b>{acc.label}</b> <span className='font-mono text-slate-500'>{short(a)}</span></span>
+              <span className='font-mono'>{acc.balance.toFixed(4)} POL</span>
+            </div>
+          ))}
+          <p className='mt-2 text-xs text-slate-400'>Bloque actual #{chain.block.toLocaleString()}</p>
+        </div>
+        <div className={card}>
+          <h3 className='mb-3 font-bold'>Explorador simulado</h3>
+          {chain.txs.length === 0 && <p className='text-sm text-slate-400'>Aún no hay transacciones.</p>}
+          <ul className='flex flex-col gap-3 max-h-[480px] overflow-auto'>
+            {chain.txs.map((t) => (
+              <li key={t.hash} className='rounded-lg border border-slate-200 p-3 text-xs'>
+                <div className='flex items-center justify-between'>
+                  <span className='font-semibold text-indigo-700'>{t.method}</span>
+                  <span className='rounded bg-emerald-100 px-2 text-emerald-700'>{t.status}</span>
+                </div>
+                <div className='mt-1 flex items-center gap-2 font-mono break-all'>{t.hash}<Copy text={t.hash} /></div>
+                <div className='mt-1 text-slate-500'>Bloque #{t.block} · Gas {t.gasUsed.toLocaleString()} · Comisión {t.fee.toFixed(6)} POL{t.value ? ` · Valor ${t.value} POL` : ''}</div>
+                <div className='text-slate-500'>De {short(t.from)} → {t.to ? short(t.to) : 'Creación de contrato'}</div>
+                {t.events?.length > 0 && <div className='mt-1 text-slate-700'>Eventos: {t.events.join(', ')}</div>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------- Red real ----------------
+function RealMode({ initial }) {
+  const [wallet, setWallet] = useState(null);
+  const [form, setForm] = useState(initial);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [contract, setContract] = useState(null); // { address, deployHash }
+  const [info, setInfo] = useState(null);
+  const [txs, setTxs] = useState([]);
+  const [loadAddr, setLoadAddr] = useState('');
+
+  const links = (kind, v) => Object.values(explorers).map((e) => ({ name: e.name, href: e[kind](v) }));
+  const wrap = async (label, fn) => {
+    setError(''); setBusy(label);
+    try { await fn(); } catch (e) { setError(e.shortMessage || e.reason || e.message); }
+    setBusy('');
+  };
+  const reload = async (addr, w = wallet) => setInfo(await readContract(attach(addr, w.signer)));
+
+  const connect = () => wrap('Conectando…', async () => setWallet(await connectWallet()));
+
+  const deploy = () => wrap('Esperando firma…', async () => {
+    const r = await deployReal(wallet.signer, form, (hash) => {
+      setBusy('Minando…');
+      setTxs((t) => [{ method: 'constructor', hash, pending: true }, ...t]);
+    });
+    setTxs((t) => t.map((x) => (x.hash === r.hash ? { ...x, ...r, pending: false } : x)));
+    setContract({ address: r.address, deployHash: r.hash });
+    await reload(r.address);
+  });
+
+  const call = (method) => wrap('Esperando firma…', async () => {
+    const r = await sendReal(attach(contract.address, wallet.signer), method, info.price, (hash) => {
+      setBusy('Minando…');
+      setTxs((t) => [{ method: `${method}()`, hash, pending: true }, ...t]);
+    });
+    setTxs((t) => t.map((x) => (x.hash === r.hash ? { ...x, ...r, pending: false } : x)));
+    await reload(contract.address);
+  });
+
+  const load = () => wrap('Cargando…', async () => {
+    await reload(loadAddr.trim());
+    setContract({ address: loadAddr.trim() });
+  });
+
+  if (!wallet) {
+    return (
+      <div className={`${card} mx-auto max-w-xl text-center`}>
+        <FaWallet className='mx-auto mb-3 text-4xl text-indigo-600' />
+        <h3 className='text-lg font-bold'>Conecta tu billetera</h3>
+        <p className='mt-2 text-sm text-slate-500'>
+          Los contratos se despliegan de verdad en <b>Polygon Amoy</b> (red de pruebas). Necesitas MetaMask y algo de POL de prueba del{' '}
+          <a className='text-indigo-600 hover:underline' href='https://faucet.polygon.technology/' target='_blank' rel='noreferrer'>faucet de Polygon</a>.
+        </p>
+        <button className={`${btn} mt-5 bg-indigo-600 text-white hover:bg-indigo-700`} onClick={connect} disabled={!!busy}>
+          <FaWallet /> {busy || 'Conectar MetaMask'}
+        </button>
+        {error && <p className='mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700'>{error}</p>}
+      </div>
+    );
+  }
+
+  const me = wallet.address.toLowerCase();
+  const isBuyer = info && info.buyer.toLowerCase() === me;
+  const isSeller = info && info.seller.toLowerCase() === me;
+
+  return (
+    <div className='grid gap-6 lg:grid-cols-5'>
+      <div className='lg:col-span-3 flex flex-col gap-6'>
+        <div className={card}>
+          <div className='mb-4 flex flex-wrap items-center justify-between gap-2 text-sm'>
+            <span>Conectado: <span className='font-mono'>{short(wallet.address)}</span></span>
+            <span className='rounded-full bg-indigo-50 px-3 py-1 font-mono text-indigo-700'>{Number(wallet.balance).toFixed(4)} POL</span>
+          </div>
+          <h3 className='mb-1 text-lg font-bold'>Crear contrato en la blockchain</h3>
+          <p className='mb-4 text-sm text-slate-500'>Tú serás el vendedor. El comprador deposita el precio y, cuando ambos aprueban, el contrato te transfiere los fondos.</p>
+          <ContractForm form={form} setForm={setForm} showBuyer />
+          <button className={`${btn} mt-4 w-full bg-indigo-600 text-white hover:bg-indigo-700`} onClick={deploy} disabled={!!busy}>
+            <FaFileContract /> {busy || 'Desplegar en Polygon Amoy'}
+          </button>
+          <div className='mt-5 flex gap-2'>
+            <input className={`${input} font-mono`} placeholder='…o carga un contrato existente 0x…' value={loadAddr} onChange={(e) => setLoadAddr(e.target.value)} />
+            <button className={`${btn} bg-slate-800 text-white`} onClick={load} disabled={!loadAddr || !!busy}>Cargar</button>
+          </div>
+        </div>
+
+        {contract && info && (
+          <div className={card}>
+            <h3 className='mb-4 text-lg font-bold'>Tu contrato</h3>
+            <Hash label='Dirección del contrato' value={contract.address} links={links('address', contract.address)} />
+            {contract.deployHash && <div className='mt-3'><Hash label='Hash de despliegue' value={contract.deployHash} links={links('tx', contract.deployHash)} /></div>}
+            <div className='my-4'><ContractStatus info={info} /></div>
+            <div className='grid gap-2 sm:grid-cols-3'>
+              <button className={`${btn} bg-amber-500 text-white hover:bg-amber-600`} disabled={!isBuyer || info.state !== 0 || !!busy} onClick={() => call('deposit')}><FaCoins /> Depositar</button>
+              <button className={`${btn} bg-emerald-600 text-white hover:bg-emerald-700`} disabled={!(isBuyer || isSeller) || info.state !== 1 || !!busy} onClick={() => call('approve')}><FaHandshake /> Aprobar</button>
+              <button className={`${btn} bg-rose-600 text-white hover:bg-rose-700`} disabled={!(isBuyer || isSeller) || info.state > 1 || !!busy} onClick={() => call('cancel')}><FaBan /> Cancelar</button>
+            </div>
+            {!isBuyer && !isSeller && <p className='mt-3 text-xs text-slate-500'>Tu billetera no es parte de este contrato: solo puedes verlo.</p>}
+            {isSeller && info.state === 0 && <p className='mt-3 text-xs text-slate-500'>Comparte la dirección del contrato con el comprador para que deposite desde su billetera.</p>}
+          </div>
+        )}
+        {error && <p className='rounded-lg bg-rose-50 p-3 text-sm text-rose-700 break-words'>{error}</p>}
+      </div>
+
+      <div className='lg:col-span-2'>
+        <div className={card}>
+          <h3 className='mb-3 font-bold'>Transacciones</h3>
+          {txs.length === 0 && <p className='text-sm text-slate-400'>Las transacciones que firmes aparecerán aquí con su hash.</p>}
+          <ul className='flex flex-col gap-3'>
+            {txs.map((t) => (
+              <li key={t.hash} className='rounded-lg border border-slate-200 p-3 text-xs'>
+                <div className='flex items-center justify-between'>
+                  <span className='font-semibold text-indigo-700'>{t.method}</span>
+                  <span className={`rounded px-2 ${t.pending ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>{t.pending ? 'Pendiente' : `Bloque #${t.block}`}</span>
+                </div>
+                <div className='mt-1 flex items-center gap-2 font-mono break-all'>{t.hash}<Copy text={t.hash} /></div>
+                {t.gasUsed && <div className='text-slate-500'>Gas usado {Number(t.gasUsed).toLocaleString()}</div>}
+                <div className='mt-1 flex gap-3'>
+                  {links('tx', t.hash).map((l) => (
+                    <a key={l.href} href={l.href} target='_blank' rel='noreferrer' className='inline-flex items-center gap-1 text-indigo-600 hover:underline'>{l.name} <FaExternalLinkAlt /></a>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function ContractPage() {
+  const { state } = useLocation();
+  const l = state?.listing;
+  const initial = {
+    title: l?.name ?? 'Casa de ejemplo',
+    addr: l?.address ?? 'Calle 123, Ciudad',
+    price: '0.01',
+    listingId: l?._id ?? 'demo-001',
+    buyer: '',
+  };
+  const [mode, setMode] = useState('sim');
+  const tab = (m) => `${btn} ${mode === m ? 'bg-white text-indigo-700 shadow' : 'text-slate-600 hover:text-slate-900'}`;
+
+  return (
+    <main className='min-h-screen bg-gradient-to-br from-slate-50 via-indigo-50 to-sky-50'>
+      <section className='mx-auto max-w-6xl px-4 pt-12 pb-6'>
+        <span className='rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold text-indigo-700'>Contratos inteligentes</span>
+        <h1 className='mt-3 text-3xl font-extrabold text-slate-800 sm:text-5xl'>
+          Compraventa con <span className='bg-gradient-to-r from-indigo-600 to-sky-500 bg-clip-text text-transparent'>escrow on-chain</span>
+        </h1>
+        <p className='mt-3 max-w-2xl text-slate-600'>
+          El comprador deposita, ambas partes aprueban y el contrato libera los fondos. Pruébalo gratis en modo simulación o despliégalo de verdad y verifica el hash en PolygonScan u OKLink.
+        </p>
+        <div className='mt-6 inline-flex rounded-xl bg-slate-200/70 p-1'>
+          <button className={tab('sim')} onClick={() => setMode('sim')}><FaFlask /> Simulación</button>
+          <button className={tab('real')} onClick={() => setMode('real')}><FaGlobeAmericas /> Red real (Amoy)</button>
+        </div>
+      </section>
+      <section className='mx-auto max-w-6xl px-4 pb-16'>
+        {mode === 'sim' ? <SimulationMode initial={initial} /> : <RealMode initial={initial} />}
+      </section>
+    </main>
   );
 }

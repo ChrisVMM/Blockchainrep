@@ -145,8 +145,8 @@ export default function Listing() {
                 </button>
               )}
               {contact && <Contact listing={listing} />}
-              <Link to="/contractpage" className="flex items-center bg-blue-500 text-white rounded-lg uppercase hover:opacity-95 p-3 w-full mt-4">
-                Create a contract Now ! 
+              <Link to="/contractpage" state={{ listing }} className="flex items-center justify-center bg-gradient-to-r from-indigo-600 to-sky-500 text-white font-semibold rounded-lg uppercase hover:opacity-95 p-3 w-full mt-4 shadow">
+                Crear contrato inteligente
               </Link>
             </div>
           </div>
